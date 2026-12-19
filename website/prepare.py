@@ -22,7 +22,11 @@ def integrate(page):
            '<span class="desc">Explore disk usage on Windows and Linux</span></span>'
            '<i aria-hidden="true">→</i></a>')
     page = page[:anchor] + row + page[anchor:]
-    return page.replace("Sheet Music &amp; YTSaver", "Sheet Music, YTSaver &amp; FileTree")
+    page = page.replace("Sheet Music &amp; YTSaver", "Sheet Music, YTSaver &amp; FileTree")
+    return page.replace(
+        "Solve technical puzzles, browse free classical piano scores or save YouTube videos with YTSaver.",
+        "Solve puzzles, browse classical piano scores, save videos with YTSaver or explore disk usage with FileTree."
+    )
 
 
 def main():

@@ -87,7 +87,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Review the commits and source tree included in this release
+        run: |
+          git log -15 --format='%h %ai %ci %s'
+          git rev-parse HEAD^{tree}
+          git diff --exit-code HEAD
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true

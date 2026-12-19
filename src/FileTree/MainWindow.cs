@@ -52,9 +52,9 @@ public sealed partial class MainWindow
             if (e.Key == Key.Enter) _ = ScanAsync(path.Text ?? "");
         };
         foreach (var box in new[] { name, types, minimum, maximum })
-            box.TextChanged += (_, _) =>
+            box.PropertyChanged += (_, e) =>
             {
-                if (editing || !workspace.IsVisible) return;
+                if (e.Property != TextBox.TextProperty || editing || !workspace.IsVisible) return;
                 debounce.Stop();
                 debounce.Start();
             };
@@ -118,19 +118,11 @@ public sealed partial class MainWindow
         {
             var next = await Scanner.ScanAsync(target, progress, source.Token);
             source.Token.ThrowIfCancellationRequested();
-            scan = next;
-            current = next.Root;
-            results = null;
-            mapRoot = null;
-            expanded.Clear();
-            mode = ViewMode.Tree;
-            sort = new Sort(Column.Size, true);
-            path.Text = next.Root.Name;
-            ResetInputs();
+            progressPath.Text = "Preparing the storage map…";
+            await RefreshAsync(incoming: next);
             int warnings = next.Progress.Errors + next.Progress.SkippedLinks;
             issues.IsVisible = warnings != 0;
             issues.Content = $"{next.Progress.Errors:N0} errors  ·  {next.Progress.SkippedLinks:N0} skipped links";
-            await RefreshAsync();
             ShowPage(workspace);
         }
         catch (OperationCanceledException)
@@ -180,17 +172,18 @@ public sealed partial class MainWindow
         _ = RefreshAsync();
     }
 
-    private async Task RefreshAsync(Entry? select = null)
+    private async Task RefreshAsync(Entry? select = null, ScanResult? incoming = null)
     {
-        if (scan == null || current == null) return;
+        if (incoming == null && (scan == null || current == null || scanSource != null)) return;
         querySource?.Cancel();
-        using var source = new CancellationTokenSource();
+        using var source = incoming == null ? new CancellationTokenSource() :
+            CancellationTokenSource.CreateLinkedTokenSource(scanSource!.Token);
         querySource = source;
         var token = source.Token;
         try
         {
-            bool validMin = Display.TrySize(minimum.Text, 0, out long min);
-            bool validMax = Display.TrySize(maximum.Text, long.MaxValue, out long max);
+            bool validMin = Display.TrySize(incoming == null ? minimum.Text : null, 0, out long min);
+            bool validMax = Display.TrySize(incoming == null ? maximum.Text : null, long.MaxValue, out long max);
             minimum.BorderBrush = validMin && min <= max ? BorderColor : Copper;
             maximum.BorderBrush = validMax && min <= max ? BorderColor : Copper;
             if (!validMin || !validMax || min > max)
@@ -199,13 +192,15 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var filter = new Filter(name.Text?.Trim() ?? "", types.Text?.Trim() ?? "", min, max);
-            var active = current;
-            var order = sort;
-            var open = new HashSet<Folder>(expanded);
-            var nextMode = mode;
-            var root = scan.Root;
-            var previous = results;
+            var filter = incoming == null
+                ? new Filter(name.Text?.Trim() ?? "", types.Text?.Trim() ?? "", min, max) : new Filter();
+            var active = incoming?.Root ?? current!;
+            var order = incoming == null ? sort : new Sort(Column.Size, true);
+            var open = incoming == null ? new HashSet<Folder>(expanded) : [];
+            var nextMode = incoming == null ? mode : ViewMode.Tree;
+            var snapshot = incoming ?? scan!;
+            var root = snapshot.Root;
+            var previous = incoming == null ? results : null;
             var existing = mapRoot == active ? mapOrder : null;
             activity.Text = "Updating…";
             var data = await Task.Run(() =>
@@ -219,6 +214,16 @@ public sealed partial class MainWindow
                 return (view, rows, entries);
             }, token);
             token.ThrowIfCancellationRequested();
+            if (incoming != null)
+            {
+                scan = incoming;
+                current = active;
+                expanded.Clear();
+                mode = nextMode;
+                sort = order;
+                path.Text = root.Name;
+                ResetInputs();
+            }
             results = data.view;
             mapRoot = active;
             mapOrder = data.entries;
@@ -242,11 +247,14 @@ public sealed partial class MainWindow
             summary.Text = $"{Display.Size(count.Bytes)}   ·   {count.Files:N0} files";
             activity.Text = filter.Active ? "Filtered" : "";
             string rank = nextMode == ViewMode.Tree ? "" : $"   ·   Top {data.rows.Count:N0} {nextMode.ToString().ToLowerInvariant()}";
-            stats.Text = $"Scanned {Display.Size(root.Bytes)} in {root.Files:N0} files and {scan.Progress.Folders:N0} folders   ·   {scan.Progress.Elapsed.TotalSeconds:N2} s{rank}";
+            var elapsed = snapshot.Progress.Elapsed;
+            string duration = elapsed.TotalSeconds < 1 ? $"{Math.Max(1, (int)elapsed.TotalMilliseconds)} ms" :
+                $"{elapsed.TotalSeconds:N2} s";
+            stats.Text = $"Scanned {Display.Size(root.Bytes)} in {root.Files:N0} files and {snapshot.Progress.Folders:N0} folders   ·   {duration}{rank}";
             UpdateDetail(table.Selection);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { activity.Text = ex.Message; }
+        catch (OperationCanceledException) when (incoming == null) { }
+        catch (Exception ex) when (incoming == null) { activity.Text = ex.Message; }
         finally { if (querySource == source) querySource = null; }
     }
 

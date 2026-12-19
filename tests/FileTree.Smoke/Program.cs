@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -97,7 +98,12 @@ internal static class Program
             var map = All<StorageMap>().Single();
             var list = All<ListBox>().Single();
             await WaitFor(() => map.TileCount == 9 && list.ItemCount == 9, "scan and treemap");
+            list.SelectedIndex = 0;
+            list.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
+            await WaitFor(() => list.ItemCount == 14, "expand folder");
             await Capture("overview.png");
+            list.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Left });
+            await WaitFor(() => list.ItemCount == 9, "collapse folder");
             map.Activate(new Point(18, 18));
             await WaitFor(() => Has("Studio   /   Footage") && list.ItemCount == 5, "treemap navigation");
             await Capture("folder.png");
@@ -116,6 +122,11 @@ internal static class Program
             await WaitFor(() => list.ItemCount == 11, "recursive folders");
             Click("Name");
             await WaitFor(() => All<Button>().Any(b => b.Content?.ToString() == "Name ↑"), "sort by name");
+            var retry = window.ScanAsync(root);
+            Click("Cancel scan");
+            await retry;
+            await WaitFor(() => Has("Scan cancelled. Showing the previous scan.") && list.ItemCount == 11,
+                "cancel rescan without losing the index");
             window.Width = window.MinWidth;
             window.Height = window.MinHeight;
             await Capture("compact.png");

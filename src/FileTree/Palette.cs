@@ -57,6 +57,12 @@ internal static class Palette
                 new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(0))
             }
         });
+        foreach (var state in new[] { ":pointerover", ":selected", ":pressed" })
+            app.Styles.Add(new Style(s => s.OfType<ListBoxItem>().Class(state).Template()
+                .OfType<ContentPresenter>())
+            {
+                Setters = { new Setter(ContentPresenter.BackgroundProperty, state == ":pointerover" ? Hover : Selected) }
+            });
         foreach (var state in new[] { ":pointerover", ":pressed" })
             app.Styles.Add(new Style(s => s.OfType<Button>().Class("primary").Class(state).Template()
                 .OfType<ContentPresenter>())

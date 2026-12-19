@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using FileTree.Core;
@@ -54,16 +55,17 @@ internal sealed class FileTable
         list.ItemTemplate = new FuncDataTemplate<Row>((_, _) => new ItemView(this), supportsRecycling: true);
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         list.SelectionChanged += (_, _) => Selected?.Invoke(Selection);
-        list.KeyDown += (_, e) =>
+        list.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
             if (Selection is not { } item) return;
+            if (e.KeyModifiers != KeyModifiers.None) return;
             if (e.Key == Key.Enter) Activated?.Invoke(item);
             else if (item is Folder folder && tree &&
                 ((e.Key == Key.Left && expanded.Contains(folder)) ||
                  (e.Key == Key.Right && !expanded.Contains(folder)))) Toggle?.Invoke(folder);
             else return;
             e.Handled = true;
-        };
+        }, RoutingStrategies.Tunnel);
         empty.HorizontalAlignment = HorizontalAlignment.Center;
         View = Rows("36,1,*", header, Rule(), new Panel { Children = { list, empty } });
     }

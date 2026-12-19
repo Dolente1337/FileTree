@@ -107,6 +107,14 @@ try
     }
     Check(Treemap.Layout([0, 0], new Area(0, 0, 100, 100)).Count == 0, "zero-byte map");
     Console.WriteLine("PASS 120 randomized treemaps");
+
+    var large = new Folder("large", null);
+    for (int i = 0; i < 250000; i++) large.Add(new Entry($"{i}.dat", large, 100000L * i));
+    var ranked = new Results(large, new Filter(Min: 20000000000));
+    var biggest = ranked.Rows(large, ViewMode.Files, size, new HashSet<Folder>());
+    Check(ranked.Count(large).Files == 50000 && biggest.Count == 100 &&
+        biggest[0].Item.Bytes == 24999900000 && biggest[^1].Item.Bytes == 24990000000,
+        "250,000 entries, 64-bit totals and bounded top 100");
 }
 finally { directory.Delete(recursive: true); }
 

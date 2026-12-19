@@ -11,10 +11,15 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v5
@@ -28,3 +33,89 @@ jobs:
       - name: Exercise the desktop window on Windows
         if: runner.os == 'Windows'
         run: dotnet run --project tests/FileTree.Smoke -c Release --no-build
+      - name: Build a self-contained desktop application
+        run: dotnet publish src/FileTree -c Release -r ${{ matrix.rid }} --self-contained true -p:DebugType=None -o package/FileTree
+      - name: Start the published application on Windows
+        if: runner.os == 'Windows'
+        run: |
+          $app = Start-Process -FilePath .\package\FileTree\FileTree.exe -ArgumentList src -WindowStyle Hidden -PassThru
+          if ($app.WaitForExit(5000)) { throw "FileTree exited at startup ($($app.ExitCode))" }
+          $app.Kill()
+          $app.WaitForExit()
+      - name: Start the published application on Linux
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a bash -ec '
+            package/FileTree/FileTree src &
+            app=$!
+            sleep 5
+            kill -0 "$app"
+            kill "$app"
+          '
+      - name: Check and archive the complete application directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd package
+          test -s FileTree/LICENSE
+          test -s FileTree/README.md
+          test -s FileTree/notices/Cormorant-Garamond.txt
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            test -x FileTree/FileTree
+            test -s FileTree/libSkiaSharp.so
+            tar czf ../linux-x64.tar.gz FileTree
+          else
+            test -s FileTree/FileTree.exe
+            test -s FileTree/libSkiaSharp.dll
+            7z a -tzip ../win-x64.zip FileTree
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: ${{ matrix.rid }}.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release FileTree v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Verify archives, publish the release and check both downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("Directory.Build.props").findtext(".//Version"))')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$MESSAGE" == "Release FileTree v$version" ]]
+          cd dist
+          unzip -tq win-x64.zip
+          tar xzf linux-x64.tar.gz
+          test -x FileTree/FileTree
+          mv win-x64.zip "FileTree-$version-win-x64.zip"
+          mv linux-x64.tar.gz "FileTree-$version-linux-x64.tar.gz"
+          sha256sum *.zip *.tar.gz > SHA256SUMS
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "FileTree $version" \
+            --notes-file ../docs/release.md *.zip *.tar.gz SHA256SUMS
+          gh release download "v$version" --dir verify
+          (cd verify && cmp SHA256SUMS ../SHA256SUMS && sha256sum -c ../SHA256SUMS)
+          gh release edit "v$version" --draft=false --latest
+          gh release view "v$version" --json url,isDraft,assets --jq '{url,isDraft,files:[.assets[]|{name,size,browserDownloadUrl}]}'
+          for file in *.zip *.tar.gz SHA256SUMS; do
+            curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$file" --output "verify/$file"
+            cmp "$file" "verify/$file"
+          done

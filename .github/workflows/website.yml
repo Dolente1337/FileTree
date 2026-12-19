@@ -1,0 +1,28 @@
+name: Check Dolente product page
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the current landing page and preview the navigation change
+        run: python3 website/prepare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dolente-filetree
+          path: artifacts/site/
+          if-no-files-found: error
+          retention-days: 7

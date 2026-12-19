@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/FileTree.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FileTree.Core/FileTree.Core.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <InternalsVisibleTo Include="FileTree.Smoke" />
+    <AvaloniaResource Include="Assets/*.ttf" />
+    <EmbeddedResource Include="Assets/FileTree.png" />
+    <None Include="../../LICENSE;../../README.md" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../notices/*" Link="notices/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/FileTree/FileTree.csproj" />
     <Project Path="src/FileTree.Core/FileTree.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FileTree.Smoke/FileTree.Smoke.csproj" />
     <Project Path="tests/FileTree.Tests/FileTree.Tests.csproj" />
   </Folder>
 </Solution>
